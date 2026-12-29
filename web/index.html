@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>见图 · 本机影像搜索</title>
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css">
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header><div class="wrap"><img width="38" src="icon.png" alt=""><b>见图</b><span>LocalLens</span>
+<button id="privacy"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6Z M8 12l3 3 5-6"/></svg>仅在本机处理</button></div></header>
+<main class="wrap">
+<section class="hero">
+<h1>想找什么画面？</h1>
+<form id="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+<input id="query" aria-label="画面描述" type="search" placeholder="试试「日落时海边骑车的人」" autocomplete="off" spellcheck="false" maxlength="100">
+<button id="go">搜索</button></form>
+<div id="tips">试试搜 <button>街边的小猫</button><button>窗外的雪景</button><button>生日蛋糕</button></div>
+</section>
+<div class="toolbar"><h2 id="title">本机图库</h2><small id="count"></small>
+<button class="light" id="folder">选择文件夹</button><button class="primary" id="add">＋ 添加影像</button></div>
+<input hidden type="file" id="files" accept="image/*,video/*" multiple>
+<input hidden type="file" id="dir" webkitdirectory multiple>
+<section id="activity" hidden><div><strong id="step"></strong><button id="cancel">停止</button></div>
+<progress max="1" value="0"></progress></section>
+<p role="status" id="status"></p>
+<div id="filters" hidden><button aria-pressed="true">全部</button><button>图片</button><button>视频</button><button id="reset" hidden>清除搜索 ×</button></div>
+<section id="empty">
+<img src="landscape.svg" width="228" alt="">
+<h2>从一张照片开始</h2>
+<p>选择图片或视频，或直接拖到这里<br>见图会在这台电脑上识别画面，原件留在原处</p>
+<button class="primary" id="start">选择图片和视频</button>
+</section>
+<div id="grid"></div><button hidden class="light" id="more">显示更多</button>
+<footer>见图 0.1.0 <span>·</span> 无需账号，断网可用 <button id="manage">管理本机数据</button></footer>
+</main>
+<dialog id="info"><button class="close" aria-label="关闭">×</button><h2>本机数据</h2>
+<ol><li><b>你选择文件</b><p>只处理你选中的文件或文件夹内的影像，不扫描整台电脑。请选择已下载到本机的文件。</p></li>
+<li><b>设备识别画面</b><p>内置模型分析图片，每段视频抽取 3 至 12 帧，不分析声音。搜索按画面相似度排序，结果可能有误。</p></li>
+<li><b>索引存在本机</b><p>当前应用或浏览器的本地数据库保存文件名、大小、修改时间、缩略图、画面特征和可用的文件引用。索引未单独加密。不会上传媒体或搜索词。</p></li></ol>
+<p id="stats"></p><button class="danger" id="clear">清空本机索引</button>
+</dialog>
+<dialog id="viewer"><button class="close" aria-label="关闭">×</button><h2 id="name"></h2><div id="preview"></div><p id="detail"></p><button class="primary" id="original">查看原件</button> <button id="remove" class="light">移出图库</button></dialog>
+<dialog id="confirm"><h2>清空本机索引？</h2><p>将移除所有缩略图、文件引用和画面特征。原文件不会删除，之后可以重新添加。</p><button class="light" id="back">取消</button> <button class="danger" id="erase">确认清空</button></dialog>
+</body></html>

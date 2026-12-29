@@ -1,0 +1,8 @@
+/.signing/
+/.work/
+/dist/
+/models/
+/node_modules/
+*.pfx
+*.keystore
+*.jks

@@ -1,0 +1,29 @@
+# 本机构建和验收
+
+构建环境为 Windows x64、PowerShell 7.2+、Node.js 24、npm、JDK 21、.NET Framework 4.8 和 WebView2。请从项目根目录执行。首次构建需要网络，最终用户不需要安装开发工具。
+
+```powershell
+npm ci --ignore-scripts
+node tools/models.cjs
+./windows/build.ps1
+./android/build.ps1
+```
+
+- 模型来自固定提交，下载原始量化文件和词表后先验证 SHA-256。tools/models.cjs 沿输出节点回溯依赖，保留归一化和必要常量，生成 models/vision.onnx 和 models/text.onnx。两个编码器均输出 512 维向量。
+- Windows 脚本下载并校验 WebView2 SDK 1.0.3405.78 和 WiX 3.14.1 构建工具，调用系统 C# 编译器。只打包白名单文件。扩展和 Windows 共用同一套界面和推理代码。
+- Android 脚本校验 Android Platform 35、Build Tools 35.0.1 和 ONNX Runtime Android 1.22.0。构建前请确认适用的 [Android SDK 条款](https://developer.android.com/studio/terms)。可设置 JAVA_HOME 指向 JDK。首次构建生成本机专用签名，保存在 .signing 下并以当前 Windows 用户 DPAPI 保护口令。不要提交该目录。请妥善备份发布签名和可恢复的账户环境，换签无法直接覆盖已安装版本。
+- 输出在 dist。安装包包含大模型，不提交到 Git 历史。.work 是构建临时目录，node_modules 和 models 可通过以上步骤重建。
+
+## 回归检查
+
+```powershell
+node --test tests/engine.test.mjs
+./tests/run.ps1
+Get-FileHash dist/*.msi,dist/*.zip,dist/*.apk -Algorithm SHA256
+```
+
+tests/run.ps1 用独立 WebView2 配置和单独测试页面，从公开地址获取两张校验过的图片。测试在内存中生成先出现灯笼后出现场上球员的 WebM。验证四条中文描述与图片排序、抽帧时间、重新载入数据库、选择文件、原图预览、移除单项与清空。测试页面、测试消息接口和样图不会进入安装包。
+
+Android 构建脚本检查 APK v3 签名、16 KiB 对齐、无请求权限和包内文件哈希。发布前另用桌面 JVM 的位图及文件适配器直接从 APK 映射资产运行 Engine，验证灯笼和足球各两条中文描述及同图检索。Robolectric 用于 Android 15 的界面与数据库测试。以上都无法替代不同手机上的硬件视频解码测试。
+
+正式推广前建议在目标机型断网安装，选择多种尺寸照片与长短视频，检查停止后重开、重新授予权限、删除索引后原文件完整性，以及系统安装与卸载行为。
