@@ -19,11 +19,12 @@ node tools/models.cjs
 ```powershell
 node --test tests/engine.test.mjs
 ./tests/run.ps1
+./tests/android/run.ps1
 Get-FileHash dist/*.msi,dist/*.zip,dist/*.apk -Algorithm SHA256
 ```
 
 tests/run.ps1 用独立 WebView2 配置和单独测试页面，从公开地址获取两张校验过的图片。测试在内存中生成先出现灯笼后出现场上球员的 WebM。验证四条中文描述与图片排序、抽帧时间、重新载入数据库、选择文件、原图预览、移除单项与清空。测试页面、测试消息接口和样图不会进入安装包。
 
-Android 构建脚本检查 APK v3 签名、16 KiB 对齐、无请求权限和包内文件哈希。发布前另用桌面 JVM 的位图及文件适配器直接从 APK 映射资产运行 Engine，验证灯笼和足球各两条中文描述及同图检索。Robolectric 用于 Android 15 的界面与数据库测试。以上都无法替代不同手机上的硬件视频解码测试。
+Android 构建脚本检查 APK v3 签名、16 KiB 对齐、无请求权限和包内文件哈希。发布前另用桌面 JVM 的位图及文件适配器直接从 APK 映射资产运行 Engine，验证灯笼和足球各两条中文描述及同图检索。tests/android/run.ps1 会按 deps.lock 校验测试依赖，在 Robolectric 的 Android 15 环境验证启动与选取文件、系统重建后继续导入、SQLite 排序与删除、界面渲染，结果图位于 .work/android-test/screen.png。以上都无法替代不同手机上的硬件视频解码测试。
 
 正式推广前建议在目标机型断网安装，选择多种尺寸照片与长短视频，检查停止后重开、重新授予权限、删除索引后原文件完整性，以及系统安装与卸载行为。
