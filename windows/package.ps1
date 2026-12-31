@@ -5,7 +5,12 @@ $web=@('index.html','app.mjs','engine.mjs','library.mjs','worker.mjs','style.css
 $extension=$web+@('manifest.json','open.js')
 $bin=@('LocalLens.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','WebView2-LICENSE.txt','WebView2-NOTICE.txt')
 $paths=$extension | ForEach-Object { ".work/web/$_" }
-Compress-Archive -LiteralPath $paths -DestinationPath dist/LocalLens-Extension.zip -Force
+$java = Join-Path (Split-Path -Parent (Get-Command jar.exe).Source) 'java.exe'
+$zipInputs = foreach($name in $extension){$name; ".work/web/$name"}
+& $java android/tools/Pack.java --extension dist/LocalLens-Extension.zip @zipInputs
+if($LASTEXITCODE){throw 'Extension ZIP failed'}
+$update = $paths | Where-Object {$_ -notmatch '(/ort[.-]|\.onnx$|/vocab\.txt$)'}
+Compress-Archive -LiteralPath $update -DestinationPath dist/LocalLens-Extension-Update-from-0.1.0.zip -Force
 function New-Component($name,$folder){
     $id=$name.Replace('-','_')
     $shortcuts=''
@@ -25,10 +30,10 @@ $desktopFiles=foreach($file in $bin){New-Component $file ''}
 $webFiles=foreach($file in $web){New-Component $file 'web\'}
 @"
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-<Product Id="*" Name="见图 LocalLens" Language="2052" Codepage="936" Version="0.1.0" Manufacturer="LocalLens" UpgradeCode="CD8727C1-0B24-46F6-8AF9-F7D38D7C9715">
+<Product Id="*" Name="见图 LocalLens" Language="2052" Codepage="936" Version="0.2.0" Manufacturer="LocalLens" UpgradeCode="CD8727C1-0B24-46F6-8AF9-F7D38D7C9715">
 <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" SummaryCodepage="936" />
 <MajorUpgrade DowngradeErrorMessage="已安装较新版本。" />
-<MediaTemplate EmbedCab="yes" CompressionLevel="mszip" />
+<MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 <Icon Id="Lens.ico" SourceFile=".work\icon.ico"/>
 <Property Id="ARPPRODUCTICON" Value="Lens.ico" />
 <Directory Id="TARGETDIR" Name="SourceDir">

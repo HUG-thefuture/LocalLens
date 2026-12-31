@@ -1,4 +1,4 @@
-import {read,write,infer,stop,analyze,walk} from './library.mjs'
+import {read,write,infer,stop,analyze,walk,frameCache} from './library.mjs'
 import {rank} from './engine.mjs'
 const $=id=>document.getElementById(id)
 const say=msg=>$('status').textContent=msg
@@ -65,6 +65,13 @@ async function add(items){
   lock(true)
   const pendingQuery=$('query').value.trim()
   let ok=0,skipped=0,fail=0,problem='',seen=0
+  const byName=new Map()
+  function remember(row){
+    if(!byName.has(row.name))byName.set(row.name,[])
+    byName.get(row.name).push(row)
+  }
+  rows.forEach(remember)
+  const encode=frameCache()
   const signal=busy.signal
   try{
     for await (const item of items){
@@ -79,19 +86,24 @@ async function add(items){
         const file=handle?await handle.getFile():item
         const {name,lastModified,size}=file
         let previous
-        for(const row of rows){
-          if(row.name!==name)continue
+        for(const row of byName.get(name)||[]){
+
           if(handle&&row.handle?await handle.isSameEntry(row.handle):files.get(row.id)===file){previous=row;break}
         }
         if(previous&&previous.size===size&&previous.lastModified===lastModified){skipped++;continue}
-        const {thumb,...result}=await analyze(file,signal,stage)
+        const {thumb,...result}=await analyze(file,signal,stage,encode)
         signal.throwIfAborted()
         stage('保存本机索引')
         const id=previous?.id||crypto.randomUUID()
         const row={id,name,lastModified,size,handle,added:Date.now(),...result}
         await write('put',row,thumb)
         if(!handle)files.set(id,file)
-        if(previous)rows.splice(rows.indexOf(previous),1)
+        if(previous){
+          rows.splice(rows.indexOf(previous),1)
+          const group=byName.get(name)
+          group.splice(group.indexOf(previous),1)
+        }
+        remember(row)
         rows.push(row)
         ok++
         $('count').textContent=rows.length+' 项'

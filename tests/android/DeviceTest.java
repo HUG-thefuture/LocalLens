@@ -21,7 +21,13 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Collections;
@@ -65,6 +71,89 @@ public class DeviceTest {
       assertEquals(0, c.getInt(0));
     }
     db.close();
+  }
+
+  @Test public void compressedModelIsReadExactlyWithoutLeavingWeightsOnDisk() throws Exception {
+    Context ctx = RuntimeEnvironment.getApplication();
+    File archive = new File(ctx.getCacheDir(), "test-model.zip");
+    byte[] model = new byte[310001];
+    for (int i = 0; i < model.length; ++i) model[i] = (byte) (i % 239);
+    try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(archive))) {
+      for (int i = 0; i < 4; i++) {
+        int offset = model.length * i / 4;
+        output.putNextEntry(new ZipEntry("assets/vision.onnx." + i));
+        output.write(model, offset, model.length * (i + 1) / 4 - offset);
+        output.closeEntry();
+      }
+    }
+    try (PackedModel data = new PackedModel(archive.getPath(), "vision.onnx")) {
+      assertTrue(data.data.isDirect());
+      assertEquals(model.length, data.data.remaining());
+      byte[] copy = new byte[model.length];
+      data.data.get(copy);
+      assertArrayEquals(model, copy);
+    } finally { assertTrue(archive.delete()); }
+    for (int size : new int[]{model.length - 1, model.length + 1}) {
+      try {
+        PackedModel.inflate(new ByteArrayInputStream(model), ByteBuffer.allocateDirect(size));
+        fail("wrong model size");
+      } catch (IOException expected) { assertNotNull(expected.getMessage()); }
+    }
+  }
+
+  @Test public void cacheUsesExactPixelsAndExpiresWithLastReferencedFile() {
+    Context ctx = RuntimeEnvironment.getApplication();
+    Library db = new Library(ctx);
+    Uri a = Uri.parse("content://examples/a"), b = Uri.parse("content://examples/b");
+    Vectors.PixelKeys keys = new Vectors.PixelKeys(2);
+    String first = keys.encode(new int[]{100, 200});
+    String edited = keys.encode(new int[]{100, 201});
+    assertNotEquals(first, edited);
+    assertEquals(first, keys.encode(new int[]{100, 200}));
+    float[] v = new float[512];
+    v[11] = .375f;
+    v[413] = .625f;
+    assertNull(db.findEmbedding(first));
+    db.save(a, "same", false, Arrays.asList(new Library.Frame(0, v, first)));
+    assertArrayEquals(v, db.findEmbedding(first), 0);
+    assertNull(db.findEmbedding(edited));
+    db.save(b, "video", true, Arrays.asList(
+            new Library.Frame(500, v, first), new Library.Frame(1500, v, first)));
+    db.forget(a);
+    assertArrayEquals(v, db.findEmbedding(first), 0);
+    assertEquals(500, db.search(v).get(0).ms);
+    db.forget(b);
+    assertNull(db.findEmbedding(first));
+    db.close();
+  }
+
+  @Test public void compatibleWithExistingV1Index() {
+    Context ctx = RuntimeEnvironment.getApplication();
+    File path = new File(ctx.getNoBackupFilesDir(), "library.db");
+    try (android.database.sqlite.SQLiteDatabase old =
+                 android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(path, null)) {
+      old.execSQL("CREATE TABLE media(id INTEGER PRIMARY KEY, uri TEXT UNIQUE NOT NULL, name TEXT NOT NULL, video INTEGER NOT NULL)");
+      old.execSQL("CREATE TABLE frames(media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE, ms INTEGER NOT NULL, embedding BLOB NOT NULL)");
+      old.execSQL("INSERT INTO media VALUES (1,'content://examples/old','old.jpg',0)");
+      old.execSQL("INSERT INTO frames VALUES(1,0,?)", new Object[]{Vectors.pack(new float[]{1f,0f})});
+      old.setVersion(1);
+    }
+    Library db = new Library(ctx);
+    assertEquals(2, db.getReadableDatabase().getVersion());
+    List<Library.Item> rows = db.search(new float[]{1,0});
+    assertEquals(1, rows.size());
+    assertEquals("old.jpg", rows.get(0).name);
+    assertEquals(1f, rows.get(0).score, 0);
+    assertNull(db.findEmbedding("absent"));
+    db.clear();
+    db.close();
+  }
+
+  @Test public void samplePositionsAreUnchanged() {
+    assertArrayEquals(new long[]{0}, Media.sampleTimes(0));
+    assertArrayEquals(new long[]{500,1500,2500}, Media.sampleTimes(3000));
+    assertArrayEquals(new long[]{3875,11625,19375,27125}, Media.sampleTimes(31000));
+    assertEquals(12, Media.sampleTimes(3600000).length);
   }
 
   private static Object field(MainActivity a, String name) throws Exception {

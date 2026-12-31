@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Patch Id="*" AllowRemoval="yes" Manufacturer="LocalLens" Codepage="936"
+         DisplayName="见图 LocalLens 0.2.0" Description="LocalLens 0.1.0 to 0.2.0" Classification="Update">
+    <Media Id="100" Cabinet="update.cab" EmbedCab="yes">
+      <PatchBaseline Id="Base010" />
+    </Media>
+    <PatchFamily Id="LocalLensDesktop" Version="0.2.0.0" Supersede="yes">
+      <ComponentRef Id="CLocalLens.exe" />
+      <ComponentRef Id="Capp.mjs" />
+      <ComponentRef Id="Cindex.html" />
+      <ComponentRef Id="Clibrary.mjs" />
+      <ComponentRef Id="Cworker.mjs" />
+      <ComponentRef Id="CNOTICE.txt" />
+      <PropertyRef Id="ProductVersion" />
+    </PatchFamily>
+  </Patch>
+</Wix>

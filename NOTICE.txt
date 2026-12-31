@@ -1,4 +1,4 @@
-LocalLens 0.1.0 | Third-party notices
+LocalLens | Third-party notices
 Chinese-CLIP https://github.com/OFA-Sys/Chinese-CLIP
 Converted ONNX weights https://huggingface.co/Xenova/chinese-clip-vit-base-patch16 @ f26904860903e70e050b8f48255e5f48401816e9
 Modification: split the quantized graph into two independent encoders.

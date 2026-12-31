@@ -1,11 +1,41 @@
 package app.locallens.search;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 
 final class Vectors {
     private Vectors() {}
+
+    // Version this prefix whenever either the image encoder or preprocessing changes.
+    static final class PixelKeys {
+        private final ByteBuffer pixels;
+        private final MessageDigest digest;
+
+        PixelKeys(int count) {
+            pixels = ByteBuffer.allocate(count * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+            try { digest = MessageDigest.getInstance("SHA-256"); }
+            catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        }
+
+        String encode(int[] rgba) {
+            if (rgba.length * Integer.BYTES != pixels.capacity())
+                throw new IllegalArgumentException("画面大小不匹配");
+            pixels.asIntBuffer().put(rgba);
+            return "clip224-v1-" + Base64.getEncoder().withoutPadding()
+                    .encodeToString(digest.digest(pixels.array()));
+        }
+    }
+
+    static float[] unpack(byte[] raw) {
+        if (raw.length != 512 * Float.BYTES) return null;
+        float[] embedding = new float[512];
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding);
+        return embedding;
+    }
 
     static float[] unit(float[] v) {
         double norm = 0;

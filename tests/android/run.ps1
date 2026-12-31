@@ -67,7 +67,8 @@ try {
         "android_merged_resources=$(([uri]$resources).AbsoluteUri)"
         'android_custom_package=app.locallens.search'
     ) | Set-Content -Encoding ascii -LiteralPath 'classes/com/android/tools/test_config.properties'
-    Invoke-TestTool "$jdk/java.exe" @("-Djava.io.tmpdir=$work/temp",'-Drobolectric.offline=true',
+    Invoke-TestTool "$jdk/java.exe" @("-Djava.io.tmpdir=$work/temp",'--add-opens=java.base/java.io=ALL-UNNAMED',
+        '--add-exports=java.base/jdk.internal.access=ALL-UNNAMED','-Drobolectric.offline=true',
         "-Drobolectric.dependency.dir=$work/deps",'-cp',$cp,'org.junit.runner.JUnitCore',
         'app.locallens.search.DeviceTest')
 } finally { Pop-Location }

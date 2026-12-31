@@ -41,22 +41,55 @@ export function stop(){
   interrupt?.(new DOMException('已停止','AbortError'))
   interrupt=null
 }
-export function infer(data){
+// Inference is serial. Retry only a failed threaded session in a fresh worker.
+let single=false
+function run(data,threaded){
   clearTimeout(timer)
-  worker??=new Worker('./worker.mjs',{type:'module'})
+  worker??=new Worker(threaded?'./worker.mjs':'./worker.mjs?single',{type:'module'})
+  const active=worker
   return new Promise((resolve,reject)=>{
     interrupt=reject
-    timeout=setTimeout(()=>{reject(Error('识别超时'));stop()},120000)
-    worker.onerror=e=>{clearTimeout(timeout);reject(Error(e.message||'模型启动失败'));stop()}
-    worker.onmessage=({data:{vec,error}})=>{
+    const fail=msg=>{
+      if(worker!==active)return
+      reject(Error(msg))
+      stop()
+    }
+    timeout=setTimeout(()=>fail('识别超时'),threaded?30000:120000)
+    active.onerror=e=>fail(e.message||'模型启动失败')
+    active.onmessage=({data:{vec,error}})=>{
+      if(worker!==active)return
+      if(error)return fail(error)
       clearTimeout(timeout)
       interrupt=null
       timer=setTimeout(stop,45000)
-      if(error) reject(Error(error))
-      else resolve(vec)
+      resolve(vec)
     }
-    worker.postMessage(data,typeof data==='string'?[]:[data.buffer])
+    // Keep the 224px input available if the machine needs a single-thread retry.
+    active.postMessage(data)
   })
+}
+export async function infer(data){
+  if(!crossOriginIsolated||single)return run(data,false)
+  try{return await run(data,true)}
+  catch(e){
+    if(e.name==='AbortError')throw e
+    single=true
+    return run(data,false)
+  }
+}
+
+// Reuse only identical normalized inputs. No persistent fingerprints.
+export function frameCache(){
+  const recent=new Map()
+  return async (rgba,signal)=>{
+    const key=new Uint8Array(await crypto.subtle.digest('SHA-256',rgba)).join('.')
+    signal.throwIfAborted()
+    if(recent.has(key))return recent.get(key)
+    const vec=await infer(rgba)
+    if(recent.size>=2048)recent.delete(recent.keys().next().value)
+    recent.set(key,vec)
+    return vec
+  }
 }
 function eventOn(element,event,signal){
   return new Promise((resolve,reject)=>{
@@ -84,7 +117,7 @@ function scale(source,w,h){
   ctx.drawImage(source,0,0,w,h)
   return ctx
 }
-export async function analyze(file,signal,stage){
+export async function analyze(file,signal,stage,encode=frameCache()){
   const video=file.type.startsWith('video/')||/\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name)
   const frames=[]
   let source,url,thumb,duration=0
@@ -121,7 +154,7 @@ export async function analyze(file,signal,stage){
         thumb=scale(source,Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio))).canvas.toDataURL('image/jpeg',.78)
       }
       signal.throwIfAborted()
-      frames.push({time,vec:await infer(ctx.getImageData(0,0,224,224).data)})
+      frames.push({time,vec:await encode(ctx.getImageData(0,0,224,224).data,signal)})
     }
     return {frames,thumb,video,duration}
   }finally{

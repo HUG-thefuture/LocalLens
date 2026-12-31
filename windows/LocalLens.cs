@@ -55,14 +55,36 @@ class LocalLens : Form {
             core.Settings.AreDevToolsEnabled=false;
             core.Settings.IsWebMessageEnabled=false;
             core.Settings.AreHostObjectsAllowed=false;
-            core.SetVirtualHostNameToFolderMapping("locallens.invalid",site,CoreWebView2HostResourceAccessKind.Deny);
+            var local=new System.Collections.Generic.Dictionary<string,string>{
+                {"index.html","text/html"},{"style.css","text/css"},{"icon.png","image/png"},{"landscape.svg","image/svg+xml"},
+                {"app.mjs","text/javascript"},{"engine.mjs","text/javascript"},{"library.mjs","text/javascript"},{"worker.mjs","text/javascript"},
+                {"ort.wasm.bundle.min.mjs","text/javascript"},{"ort-wasm-simd-threaded.mjs","text/javascript"},
+                {"ort-wasm-simd-threaded.wasm","application/wasm"},{"vocab.txt","text/plain"},
+                {"text.onnx","application/octet-stream"},{"vision.onnx","application/octet-stream"}
+#if SMOKE
+                ,{"test.html","text/html"},{"bench.mjs","text/javascript"},{"smoke.mjs","text/javascript"},
+                {"festival.jpg","image/jpeg"},{"football-match.jpg","image/jpeg"},{"flower.webm","video/webm"}
+#endif
+            };
             core.NavigationStarting+=(s,e)=>{ if(!e.Uri.StartsWith(Origin,StringComparison.Ordinal)) e.Cancel=true; };
             core.NewWindowRequested+=(s,e)=>e.Handled=true;
             core.DownloadStarting+=(s,e)=>e.Cancel=true;
-            core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
+            core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All,CoreWebView2WebResourceRequestSourceKinds.All);
             core.WebResourceRequested+=(s,e)=>{
                 var uri=e.Request.Uri;
-                if(!uri.StartsWith(Origin,StringComparison.Ordinal) && !uri.StartsWith("blob:"+Origin,StringComparison.Ordinal) && !uri.StartsWith("data:",StringComparison.Ordinal))
+                // Give only trusted app entry points access to shared WASM memory.
+                // Explicit names keep request paths out of filesystem operations.
+                string path=uri.Split('?','#')[0];
+                string entry=path.StartsWith(Origin,StringComparison.Ordinal)?path.Substring(Origin.Length):"";
+                string mime;
+                if(local.TryGetValue(entry,out mime)){
+                    try {
+                        e.Response=env.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(Path.Combine(site,entry))),200,"OK",
+                            "Content-Type: "+mime+"\r\nCross-Origin-Opener-Policy: same-origin\r\nCross-Origin-Embedder-Policy: require-corp\r\nCache-Control: no-store");
+                    } catch(IOException){e.Response=env.CreateWebResourceResponse(null,404,"Missing","");}
+                    return;
+                }
+                if(!uri.StartsWith("blob:"+Origin,StringComparison.Ordinal) && !uri.StartsWith("data:",StringComparison.Ordinal))
                     e.Response=env.CreateWebResourceResponse(null,403,"Offline","");
             };
 #if SMOKE

@@ -148,14 +148,17 @@ public final class MainActivity extends Activity {
     }
 
     private Result index(Set<Uri> files, String text) throws Exception {
-        int added = 0, skipped = 0;
+        int added = 0, skipped = 0, reused = 0;
         String reason = "";
-        try {
-            for (Uri uri : files) {
+        List<Uri> ordered = new ArrayList<>(files);
+        try (Media.Batch batch = new Media.Batch(this, ordered.get(0))) {
+            for (int i = 0; i < ordered.size(); i++) {
+                Uri uri = ordered.get(i);
+                Uri following = i + 1 < ordered.size() ? ordered.get(i + 1) : null;
                 if (cancelled) break;
                 final int done = added + skipped;
                 try {
-                    Media.index(this, uri, engine(), db, new Media.Progress() {
+                    batch.index(uri, following, engine(), db, new Media.Progress() {
                         @Override public boolean cancelled() { return cancelled; }
                         @Override public void frame(String name, int frame, int count) {
                             runOnUiThread(() -> {
@@ -166,6 +169,7 @@ public final class MainActivity extends Activity {
                         }
                     });
                     added++;
+                    reused = engine().reused();
                 } catch (CancellationException e) {
                     break;
                 } catch (SQLiteFullException e) {
@@ -185,6 +189,7 @@ public final class MainActivity extends Activity {
             releaseEngine();
         }
         String note = (cancelled ? "已停止，" : "") + "已索引 " + added + " 项";
+        if (reused > 0) note += "，复用 " + reused + " 个相同画面的特征";
         if (skipped > 0) note += "，跳过 " + skipped + " 项。请检查格式、文件或读取权限。";
         if (!reason.isEmpty()) note += "  " + reason;
         if (!cancelled && added > 0 && !text.isEmpty() && reason.isEmpty()) {
@@ -281,7 +286,7 @@ public final class MainActivity extends Activity {
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle("本机隐私与索引")
                 .setMessage("见图没有联网权限，识别模型已随应用安装。\n\n"
-                        + "仅访问你选择的文件。应用私有目录保存文件名、读取地址、帧时间和特征向量，不保存原件副本、缩略图或搜索记录。\n\n"
+                        + "仅访问你选择的文件。应用私有目录保存文件名、读取地址、帧时间、画面摘要和特征向量，不保存原件副本、缩略图或搜索记录。\n\n"
                         + "点开单项可移除索引。清空索引会释放长期读取权限，不删除原文件。\n\n"
                         + "文件移动或授权到期后请重新添加。系统输入法与文件提供方有各自的隐私设置。")
                 .setPositiveButton("知道了", null);

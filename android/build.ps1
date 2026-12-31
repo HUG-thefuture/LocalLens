@@ -99,16 +99,13 @@ Invoke-Tool "$jdk/jar.exe" @('--create', '--file', "$work/classes.jar", '-C', "$
 Invoke-Tool $java @('-cp', "$deps/d8.jar", 'com.android.tools.r8.D8', '--release',
     '--min-api', '29', '--lib', $platform, '--output', $work, "$work/classes.jar", $ort)
 
-# Store models and JNI libraries verbatim for mmap and direct loading from the APK.
+# Standard DEFLATE keeps the signed APK self-contained. The system extracts native libraries.
 $assets['classes.dex'] = "$work/classes.dex"
-$apk = [IO.Compression.ZipFile]::Open($unsigned, [IO.Compression.ZipArchiveMode]::Update)
-try {
-    foreach ($name in $assets.Keys) {
-        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-            $apk, $assets[$name], $name, [IO.Compression.CompressionLevel]::NoCompression) | Out-Null
-    }
-} finally { $apk.Dispose() }
-Invoke-Tool "$deps/zipalign.exe" @('-P', '16', '4', $unsigned, $aligned)
+$packed = "$work/packed.apk"
+$packArgs = @("$PSScriptRoot/tools/Pack.java", $unsigned, $packed)
+foreach ($name in $assets.Keys) { $packArgs += @($name, $assets[$name]) }
+Invoke-Tool $java $packArgs
+Invoke-Tool "$deps/zipalign.exe" @('-P', '16', '4', $packed, $aligned)
 
 # Keep the signing key out of source control. Windows DPAPI protects the random
 # PKCS#12 passphrase for this Windows account. Never pass passwords on the CLI.
@@ -148,16 +145,26 @@ if ($info -match '^uses-permission') { throw 'The APK must not request any Andro
 $apk = [IO.Compression.ZipFile]::OpenRead($signed)
 try {
     foreach ($name in $assets.Keys) {
-        $entry = $apk.GetEntry($name)
-        if ($entry.Length -ne $entry.CompressedLength) { throw "$name must be uncompressed" }
-        $stream = $entry.Open()
+        $parts = if ($name.EndsWith('.onnx')) { 4 } else { 1 }
+        $digest = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
         try {
-            if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $assets[$name]).Hash) {
+            $chunk = [byte[]]::new(131072)
+            for ($part = 0; $part -lt $parts; $part++) {
+                $keyName = if ($parts -eq 1) { $name } else { "$name.$part" }
+                $entry = $apk.GetEntry($keyName)
+                if (!$entry -or $entry.Length -le $entry.CompressedLength) { throw "Missing or uncompressed $keyName" }
+                $stream = $entry.Open()
+                try {
+                    while (($n = $stream.Read($chunk, 0, $chunk.Length)) -gt 0) { $digest.AppendData($chunk, 0, $n) }
+                } finally { $stream.Dispose() }
+            }
+            if ([Convert]::ToHexString($digest.GetHashAndReset()) -ne (Get-FileHash -LiteralPath $assets[$name]).Hash) {
                 throw "APK content mismatch for $name"
             }
-        } finally { $stream.Dispose() }
+        } finally { $digest.Dispose() }
     }
 } finally { $apk.Dispose() }
+Write-Host ("APK size: {0:N2} MiB" -f ((Get-Item $signed).Length / 1MB))
 New-Item -ItemType Directory -Force -Path $release | Out-Null
 $outputFile = Join-Path $release 'LocalLens-Android.apk'
 [IO.File]::Copy($signed, $outputFile, $true)

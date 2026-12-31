@@ -22,7 +22,10 @@ final class Library extends SQLiteOpenHelper {
     static final class Frame {
         final long ms;
         final float[] embedding;
-        Frame(long ms, float[] embedding) {
+        final String key;
+        Frame(long ms, float[] embedding) { this(ms, embedding, null); }
+        Frame(long ms, float[] embedding, String key) {
+            this.key = key;
             this.ms = ms;
             this.embedding = embedding;
         }
@@ -46,7 +49,7 @@ final class Library extends SQLiteOpenHelper {
     private final ContentResolver resolver;
 
     Library(Context context) {
-        super(context, new File(context.getNoBackupFilesDir(), "library.db").getPath(), null, 1);
+        super(context, new File(context.getNoBackupFilesDir(), "library.db").getPath(), null, 2);
         resolver = context.getContentResolver();
     }
 
@@ -60,10 +63,25 @@ final class Library extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE frames(media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE, "
                 + "ms INTEGER NOT NULL, embedding BLOB NOT NULL)");
         db.execSQL("CREATE INDEX by_media ON frames(media_id, ms)");
+        addPixelKeys(db);
+    }
+
+    private static void addPixelKeys(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE frames ADD COLUMN pixel_key TEXT");
+        db.execSQL("CREATE INDEX by_pixels ON frames(pixel_key) WHERE pixel_key IS NOT NULL");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
-        throw new IllegalStateException("未支持的索引版本");
+        // Existing rows are still searchable. They acquire a key on explicit re-import.
+        if (from == 1 && to == 2) addPixelKeys(db);
+        else throw new IllegalStateException("未支持的索引版本");
+    }
+
+    float[] findEmbedding(String key) {
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT embedding FROM frames WHERE pixel_key = ? LIMIT 1", new String[]{key})) {
+            return c.moveToFirst() ? Vectors.unpack(c.getBlob(0)) : null;
+        }
     }
 
     // Re-importing the same URI atomically updates it. A failed video never leaves partial rows.
@@ -83,6 +101,7 @@ final class Library extends SQLiteOpenHelper {
                 values.put("media_id", id);
                 values.put("ms", frame.ms);
                 values.put("embedding", Vectors.pack(frame.embedding));
+                values.put("pixel_key", frame.key);
                 db.insertOrThrow("frames", null, values);
             }
             db.setTransactionSuccessful();
