@@ -1,4 +1,4 @@
-import {read,write,infer,stop,analyze,walk,frameCache} from './library.mjs'
+import {read,write,infer,stop,prewarm,analyze,walk,frameCache} from './library.mjs'
 import {rank} from './engine.mjs'
 const $=id=>document.getElementById(id)
 const say=msg=>$('status').textContent=msg
@@ -130,6 +130,7 @@ async function add(items){
 }
 async function pick(folder){
   if(busy)return
+  prewarm('vision')
   const fallback=()=>$(folder?'dir':'files').click()
   if(folder?!window.showDirectoryPicker:!window.showOpenFilePicker)return fallback()
   try{
@@ -154,6 +155,7 @@ window.ondrop=async e=>{
   window.ondragleave()
   if(busy||document.querySelector('dialog[open]'))return
   const items=Array.from(e.dataTransfer.items).filter(i=>i.kind==='file')
+  if(items.length)prewarm('vision')
   const list=await Promise.all(items.map(i=>{
     const file=i.getAsFile()
     return i.getAsFileSystemHandle?.().then(h=>h||file).catch(()=>file)||file
@@ -179,6 +181,7 @@ async function search(prefix=''){
   }catch(e){reset();say(busy.signal.aborted?'搜索已停止':'无法搜索：'+e.message)}
   finally{lock(false)}
 }
+$('query').onfocus=()=>{if(rows.length&&!busy)prewarm('text')}
 $('query').oninput=()=>{if(vector){vector=null;say('');paint()}}
 $('tips').onclick=e=>{
   if(!busy&&e.target.tagName==='BUTTON'){$('query').value=e.target.textContent;$('search').requestSubmit()}

@@ -1,7 +1,7 @@
 {
   "manifest_version":3,"minimum_chrome_version":"116",
   "name":"见图 · LocalLens",
-  "version":"0.2.0",
+  "version":"0.3.0",
   "cross_origin_embedder_policy":{"value":"require-corp"},
   "cross_origin_opener_policy":{"value":"same-origin"},
   "description":"用中文描述搜索自己选中的本地图片和视频，模型内置，无需上传。",

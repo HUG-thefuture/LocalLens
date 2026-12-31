@@ -10,7 +10,11 @@ function Get-BuildTool($file,$url,$hash,$dir){
 }
 New-Item -Force -ItemType Directory .work/web,dist | Out-Null
 Get-BuildTool .work/wv.zip 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3405.78/microsoft.web.webview2.1.0.3405.78.nupkg' D035807B2AABA871E8C014759626F566E96934E6CE6F0587056EE81D5228C373 .work/webview
-Copy-Item web/*,models/*,NOTICE.txt,ThirdPartyNotices.txt,node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs .work/web
+& node tools/compact.mjs
+if($LASTEXITCODE){throw 'Packing failed'}
+New-Item -ItemType Directory -Force .work/web/weights | Out-Null
+Copy-Item .work/compact/vision.onnx,.work/compact/text.onnx,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm .work/web/weights
+Copy-Item web/*,.work/compact/vocab.txt,NOTICE.txt,ThirdPartyNotices.txt,node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs .work/web
 & "$PSScriptRoot\icon.ps1"
 Copy-Item .work/webview/lib/net462/Microsoft.Web.WebView2.Core.dll,.work/webview/lib/net462/Microsoft.Web.WebView2.WinForms.dll,.work/webview/runtimes/win-x64/native/WebView2Loader.dll .work
 Copy-Item .work/webview/LICENSE.txt .work/WebView2-LICENSE.txt

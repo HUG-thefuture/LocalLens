@@ -1,7 +1,9 @@
 LocalLens | Third-party notices
 Chinese-CLIP https://github.com/OFA-Sys/Chinese-CLIP
 Converted ONNX weights https://huggingface.co/Xenova/chinese-clip-vit-base-patch16 @ f26904860903e70e050b8f48255e5f48401816e9
-Modification: split the quantized graph into two independent encoders.
+Modifications: split the quantized graph into two independent encoders.
+Windows and extension builds also omit unreachable tokenizer and position
+rows, remap token IDs and losslessly pack the resulting model bytes.
 Copyright (c) 2022-2023 OFA-Sys Team
 
 Copyright (c) 2012-2022 Gabriel Ilharco, Mitchell Wortsman, Nicholas Carlini, Rohan Taori, Achal Dave, Vaishaal Shankar, John Miller, Hongseok Namkoong, Hannaneh Hajishirzi, Ali Farhadi, Ludwig Schmidt
@@ -24,6 +26,10 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Byte rANS algorithm reference: Fabian Giesen, 2014, public domain.
+https://github.com/rygorous/ryg_rans/blob/master/rans_byte.h
+Adapted in JavaScript with four interleaved states and per-column offsets.
 
 ONNX Runtime https://github.com/microsoft/onnxruntime v1.22.0
 MIT License

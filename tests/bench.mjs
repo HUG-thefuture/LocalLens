@@ -1,7 +1,7 @@
 // Fixed, local-only fixtures. Run identical inputs in each build.
 const log=m=>window.chrome.webview.postMessage(String(m))
 try {
-  const {analyze,infer,stop}=await import('./library.mjs')
+  const {analyze,infer,prewarm,stop}=await import('./library.mjs')
   const signal=new AbortController().signal
   const files=await Promise.all(['festival.jpg','football-match.jpg','flower.webm'].map(async path=>{
     const blob=await (await fetch(path)).blob()
@@ -28,6 +28,22 @@ try {
     await digest(v)
   }
   stop()
+  // Measure the visible wait separately. Use a fresh worker for both builds.
+  // Keep the 21 original digests unchanged so older baselines still compare.
+  if(document.documentElement.hasAttribute('data-picker')){
+    const pause=()=>new Promise(resolve=>setTimeout(resolve,1500))
+    prewarm?.('vision')
+    await pause()
+    result.picked=await run(files[0])
+    if(digests.pop()!==digests[0])throw Error('prewarmed image mismatch')
+    prewarm?.('text')
+    await pause()
+    const start=performance.now(),v=await infer('红色灯笼')
+    result.submitted=Math.round(performance.now()-start)
+    await digest(v)
+    if(digests.pop()!==digests[16])throw Error('prewarmed query mismatch')
+    stop()
+  }
   log(JSON.stringify(result))
   log(digests.join(' '))
   log('PASS')

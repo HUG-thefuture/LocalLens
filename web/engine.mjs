@@ -16,13 +16,15 @@ export function tokenize(text, vocab) {
   }
   return [...ids.slice(0,51),102]
 }
-export function pixels(rgba) {
-  const n=224*224, result=new Float32Array(n*3)
+const norm=[.48145466,.4578275,.40821073].map((mean,c)=>
+  Float32Array.from({length:256},(_,v)=>(v/255-mean)/[.26862954,.26130258,.27577711][c]))
+export function pixels(rgba){
+  const n=224*224,out=new Float32Array(3*n)
   for(let c=0;c<3;c++){
-    const mean=[.48145466,.4578275,.40821073][c], std=[.26862954,.26130258,.27577711][c]
-    for(let i=0;i<n;i++) result[c*n+i]=(rgba[i*4+c]/255-mean)/std
+    const lut=norm[c],offset=n*c
+    for(let i=0;i<n;i++)out[offset+i]=lut[rgba[i*4+c]]
   }
-  return result
+  return out
 }
 export function samples(seconds){
   if(!Number.isFinite(seconds)||seconds<=0) throw Error('无法确定视频时长')

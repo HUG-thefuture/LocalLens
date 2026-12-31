@@ -1,13 +1,16 @@
 const log=m=>window.chrome.webview.postMessage(String(m))
 const check=(ok,reason)=>{if(!ok)throw Error(reason)}
 try{
-  const {analyze,infer,read,write,stop}=await import('./library.mjs')
+  const {analyze,infer,read,write,stop,prewarm}=await import('./library.mjs')
   const {rank}=await import('./engine.mjs')
   const signal=new AbortController().signal
   log('Local WebView2 · file picker '+typeof window.showOpenFilePicker)
   if(location.search){
     const rows=await read('media')
     check(rows.length===3,'index reload')
+    prewarm('vision')
+    stop()
+    prewarm('text')
     for(const [text,id] of [['大红灯笼',0],['足球比赛',1],['红色的灯笼',0],['足球运动员',1]]){
       const start=performance.now(),v=await infer(text)
       const scores=rank(rows.slice(0,2),v)
@@ -44,6 +47,7 @@ try{
     $('files').dispatchEvent(new Event('change'))
     await wait()
     check($('grid').children.length===2,'app import '+$('status').textContent)
+    $('query').focus()
     $('query').value='足球比赛'
     $('search').requestSubmit()
     await wait()
@@ -67,6 +71,7 @@ try{
     log('PASS')
   }else{
     await write('clear')
+    prewarm('vision')
     const pictures=[]
     for(const path of ['festival.jpg','football-match.jpg']){
       const file=new File([await (await fetch(path)).blob()],path,{type:'image/jpeg'})

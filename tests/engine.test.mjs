@@ -24,3 +24,12 @@ test('channel order and normalization',()=>{
   assert.equal(x.length,224*224*3)
   assert.ok(x[0]>1.92&&x[224*224]<-1.74&&x[2*224*224]<-1.47)
 })
+test('pixel lookup preserves the previous float32 inputs for every channel value',()=>{
+  const n=224*224
+  const rgba=Uint8ClampedArray.from({length:n*4},(_,i)=>(i>>2)+i%4)
+  const out=pixels(rgba)
+  for(let c=0;c<3;c++)for(let i=0;i<256;i++){
+    const x=rgba[4*i+c]/255
+    assert.equal(out[c*n+i],Math.fround((x-[.48145466,.4578275,.40821073][c])/[.26862954,.26130258,.27577711][c]))
+  }
+})

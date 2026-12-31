@@ -7,6 +7,7 @@ if((Get-FileHash $old).Hash -ne 'DA16C17804CE390D70E7B73FAB1010EB464707792EC363B
     throw 'The input must be the original v0.1.0 Windows release.'
 }
 Set-Location "$PSScriptRoot\.."
+if(!(Select-String -LiteralPath .work/LocalLens.wxs -SimpleMatch 'Version="0.2.0"' -Quiet)){throw 'Use the v0.2.0 checkout to reproduce this historical patch.'}
 function Invoke-WixTool([string]$exe,[string[]]$params){
     & ".work/wix/$exe.exe" @params
     if($LASTEXITCODE){throw "$exe failed"}

@@ -1,1 +1,1 @@
-{"name":"locallens","version":"0.2.0","private":true,"dependencies":{"onnx-proto":"8.0.1","onnxruntime-web":"1.22.0"}}
+{"name":"locallens","version":"0.3.0","private":true,"dependencies":{"onnx-proto":"8.0.1","onnxruntime-web":"1.22.0"}}

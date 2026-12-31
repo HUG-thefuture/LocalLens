@@ -32,18 +32,18 @@ export async function write(action,row,thumb){
   }catch(e){tx.abort();await done.catch(()=>{});throw e}
   return done
 }
-let worker, interrupt, timer, timeout
+let worker, interrupt, timer, timeout, preparing, loaded
 export function stop(){
   clearTimeout(timer)
   clearTimeout(timeout)
   worker?.terminate()
-  worker=null
+  worker=preparing=loaded=null
   interrupt?.(new DOMException('已停止','AbortError'))
   interrupt=null
 }
 // Inference is serial. Retry only a failed threaded session in a fresh worker.
 let single=false
-function run(data,threaded){
+async function run(data,threaded){
   clearTimeout(timer)
   worker??=new Worker(threaded?'./worker.mjs':'./worker.mjs?single',{type:'module'})
   const active=worker
@@ -62,13 +62,30 @@ function run(data,threaded){
       clearTimeout(timeout)
       interrupt=null
       timer=setTimeout(stop,45000)
+      loaded=data.warm||(typeof data==='string'?'text':'vision')
       resolve(vec)
     }
     // Keep the 224px input available if the machine needs a single-thread retry.
     active.postMessage(data)
   })
 }
+// Start loading at the user's first action. A file picker or typing can hide this
+// latency, and an idle page never allocates a model on its own.
+export function prewarm(type){
+  if(preparing||interrupt||loaded===type)return
+  const job={type}
+  preparing=job
+  job.done=run({warm:type},crossOriginIsolated&&!single).catch(e=>{
+    if(e.name==='AbortError')throw e
+    single=true
+  }).finally(()=>{if(preparing===job)preparing=null})
+  job.done.catch(()=>{})
+}
 export async function infer(data){
+  if(preparing){
+    if(preparing.type===(typeof data==='string'?'text':'vision'))await preparing.done
+    else stop()
+  }
   if(!crossOriginIsolated||single)return run(data,false)
   try{return await run(data,true)}
   catch(e){
@@ -140,13 +157,17 @@ export async function analyze(file,signal,stage,encode=frameCache()){
       source=await createImageBitmap(file)
     }
     const times=video?samples(duration):[0]
+    // Never seek until the current frame has been copied out of the decoder.
+    function seek(time){
+      const event=eventOn(source,'seeked',signal)
+      source.currentTime=time
+      return event
+    }
+    if(video)await seek(times[0])
     for(const [i,time] of times.entries()){
       signal.throwIfAborted()
       stage(video?'抽帧识别 '+(i+1)+' / '+times.length:'识别图片')
-      if(video){
-        source.currentTime=time
-        await eventOn(source,'seeked',signal)
-      }
+
       const ctx=scale(source,224,224)
       if(!i){
         const w=source.videoWidth||source.width,h=source.videoHeight||source.height
@@ -154,7 +175,15 @@ export async function analyze(file,signal,stage,encode=frameCache()){
         thumb=scale(source,Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio))).canvas.toDataURL('image/jpeg',.78)
       }
       signal.throwIfAborted()
-      frames.push({time,vec:await encode(ctx.getImageData(0,0,224,224).data,signal)})
+      const pixels=ctx.getImageData(0,0,224,224).data
+      const pending=encode(pixels,signal)
+      if(video&&i+1<times.length){
+        // Settle both tasks before the next file can reuse the inference worker.
+        const [prediction,decoded]=await Promise.allSettled([pending,seek(times[i+1])])
+        if(prediction.status==='rejected')throw prediction.reason
+        if(decoded.status==='rejected')throw decoded.reason
+        frames.push({time,vec:prediction.value})
+      }else frames.push({time,vec:await pending})
     }
     return {frames,thumb,video,duration}
   }finally{
